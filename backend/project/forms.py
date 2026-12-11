@@ -1,12 +1,12 @@
 from django import forms
-from .models import Post
+from app.models import Post
 
 class PostForm (forms.ModelForm):
 
     class Meta:
 
         model = Post
-        fields = ["content","img"]
+        fields = ["content","image"]
 
         widgets = {
 

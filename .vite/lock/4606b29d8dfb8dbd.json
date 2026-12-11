@@ -1,0 +1,14 @@
+{
+  "command": "dev",
+  "root": "C:/Users/RENATO/Desktop/Nova pasta3/Web",
+  "configFile": null,
+  "mode": "development",
+  "pid": 17880,
+  "startTime": "win32:639326224595270501",
+  "urls": {
+    "local": [
+      "http://localhost:5173/"
+    ],
+    "network": []
+  }
+}

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -15,10 +16,19 @@ DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
 
+# Origens do frontend (Vite dev server). Adicione outras separadas por vírgula
+# na variável de ambiente EXTRA_TRUSTED_ORIGINS se precisar (ex.: acesso pela rede local).
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-]
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+] + [o.strip() for o in os.environ.get("EXTRA_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+
+# Cookies: o front usa o proxy do Vite (mesma origem), então Lax funciona.
+# O cookie CSRF precisa ser legível pelo JS (padrão) para o header X-CSRFToken.
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = "Lax"
 
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "contas/login"
@@ -44,6 +54,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'project.middleware.ApiJsonErrorMiddleware',
 ]
 
 ROOT_URLCONF = 'project.urls'
@@ -125,6 +136,5 @@ MAILERS = {
     },
 }
 
-import os
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'

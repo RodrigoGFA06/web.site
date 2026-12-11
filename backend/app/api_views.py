@@ -1,6 +1,12 @@
 import json
+import logging
+
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Count
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -8,6 +14,8 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import Comment, Follow, Like, Message, Post, Profile
+
+logger = logging.getLogger(__name__)
 
 
 def _user_summary(user, following_ids=None):
@@ -91,18 +99,23 @@ def _json_body(request):
         return {}
 
 
-@require_GET
-def api_me(request):
+def _me_payload(request):
+    """Monta o JSON do usuário atual. Pode ser usado por qualquer método HTTP."""
     csrf_token = get_token(request)
     if not request.user.is_authenticated:
-        return JsonResponse({"isAuthenticated": False, "csrfToken": csrf_token})
+        return {"isAuthenticated": False, "csrfToken": csrf_token}
 
     following_ids = set(request.user.following.values_list("followed_id", flat=True))
     data = _user_summary(request.user, following_ids)
     data["isAuthenticated"] = True
     data["csrfToken"] = csrf_token
     data["email"] = request.user.email or ""
-    return JsonResponse(data)
+    return data
+
+
+@require_GET
+def api_me(request):
+    return JsonResponse(_me_payload(request))
 
 
 @require_POST
@@ -115,7 +128,7 @@ def api_login(request):
         return JsonResponse({"error": "Usuário ou senha inválidos."}, status=400)
     login(request, user)
     Profile.objects.get_or_create(user=user)
-    return api_me(request)
+    return JsonResponse(_me_payload(request))
 
 
 @require_POST
@@ -127,15 +140,33 @@ def api_register(request):
 
     if len(username) < 3:
         return JsonResponse({"error": "O nome de usuário deve ter pelo menos 3 caracteres."}, status=400)
-    if len(password) < 4:
-        return JsonResponse({"error": "A senha deve ter pelo menos 4 caracteres."}, status=400)
+    if len(username) > 150:
+        return JsonResponse({"error": "O nome de usuário é muito longo."}, status=400)
     if User.objects.filter(username__iexact=username).exists():
         return JsonResponse({"error": "Esse nome de usuário já está em uso."}, status=400)
+    if email:
+        try:
+            validate_email(email)
+        except ValidationError:
+            return JsonResponse({"error": "E-mail inválido."}, status=400)
 
-    user = User.objects.create_user(username=username, password=password, email=email)
-    Profile.objects.get_or_create(user=user)
+    try:
+        validate_password(password, user=User(username=username, email=email))
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=username, password=password, email=email)
+            Profile.objects.get_or_create(user=user)
+    except IntegrityError:
+        return JsonResponse({"error": "Esse nome de usuário já está em uso."}, status=400)
+    except Exception:
+        logger.exception("Falha ao criar conta")
+        return JsonResponse({"error": "Erro interno ao criar a conta. Tente novamente."}, status=500)
+
     login(request, user)
-    return api_me(request)
+    return JsonResponse(_me_payload(request), status=201)
 
 
 @require_POST
